@@ -1024,10 +1024,11 @@ input.input[type="datetime-local"] {
 
 .dashboard-grid {
   display: grid;
+  width: 100%;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  grid-auto-rows: var(--dashboard-row-height, 74px);
+  grid-auto-rows: var(--dashboard-row-height, 82px);
   grid-auto-flow: dense;
-  gap: 14px;
+  gap: 12px;
 }
 
 .dashboard-grid:not(.is-editing),
@@ -1038,35 +1039,40 @@ input.input[type="datetime-local"] {
 
 .dashboard-card {
   position: relative;
+  display: grid;
   overflow: hidden;
   min-width: 0;
-  padding: 18px;
+  min-height: 0;
+  border-radius: 12px;
+  padding: clamp(16px, 1.35vw, 22px);
+  animation: dashboard-widget-resolve 420ms cubic-bezier(.16, 1, .3, 1) both;
+  animation-delay: calc(var(--dashboard-enter-index, 0) * 55ms);
+  transform-origin: 50% 0;
 }
 
 .metric-card {
-  display: grid;
   align-content: space-between;
-  gap: 18px;
+  gap: 20px;
 }
 
 .metric-card span,
 .chart-card header span {
   color: var(--muted-foreground);
-  font-size: 0.72rem;
-  font-weight: 720;
-  text-transform: uppercase;
+  font-size: clamp(0.72rem, 0.78vw, 0.84rem);
+  font-weight: 680;
 }
 
 .metric-card strong {
-  font-size: 2rem;
-  font-weight: 760;
-  line-height: 1;
+  font-size: clamp(2rem, 3.2vw, 3.35rem);
+  font-weight: 720;
+  letter-spacing: -0.035em;
+  line-height: 0.94;
 }
 
 .chart-card {
-  display: grid;
-  gap: 18px;
-  align-content: start;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: clamp(16px, 1.5vw, 24px);
+  align-content: stretch;
 }
 
 .chart-card header {
@@ -1078,24 +1084,28 @@ input.input[type="datetime-local"] {
 
 .chart-card header div {
   display: grid;
-  gap: 7px;
+  gap: 8px;
 }
 
 .chart-card header strong {
-  font-size: 1.35rem;
-  line-height: 1;
+  font-size: clamp(1.45rem, 2vw, 2rem);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 0.95;
 }
 
 .dashboard-bar-chart {
   display: grid;
-  gap: 12px;
+  min-height: 0;
+  align-content: space-evenly;
+  gap: 10px;
 }
 
 .dashboard-bar-row {
   display: grid;
-  grid-template-columns: minmax(90px, 0.9fr) minmax(120px, 2fr) auto;
+  grid-template-columns: minmax(92px, 0.85fr) minmax(120px, 2.15fr) minmax(44px, auto);
   align-items: center;
-  gap: 10px;
+  gap: clamp(10px, 1vw, 16px);
 }
 
 .dashboard-bar-row span,
@@ -1103,15 +1113,15 @@ input.input[type="datetime-local"] {
   min-width: 0;
   overflow: hidden;
   color: var(--muted-foreground);
-  font-size: 0.76rem;
+  font-size: clamp(0.76rem, 0.82vw, 0.88rem);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .dashboard-bar-row div {
-  height: 10px;
+  height: clamp(12px, 1.1vw, 16px);
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: 4px;
   background: var(--surface-subtle);
 }
 
@@ -1119,84 +1129,99 @@ input.input[type="datetime-local"] {
   display: block;
   width: var(--bar-width);
   height: 100%;
-  border-radius: inherit;
+  border-radius: 3px;
   background: var(--bar-color);
 }
 
 .dashboard-bar-row strong,
 .dashboard-legend strong {
-  font-size: 0.78rem;
+  font-size: clamp(0.78rem, 0.84vw, 0.9rem);
 }
 
 .dashboard-donut-chart {
   display: grid;
-  grid-template-columns: minmax(124px, 160px) minmax(0, 1fr);
+  min-height: 0;
+  grid-template-columns: minmax(154px, 42%) minmax(0, 1fr);
   align-items: center;
-  gap: 18px;
+  gap: clamp(18px, 2vw, 30px);
 }
 
 .dashboard-trend-chart {
-  display: grid;
-  min-height: 170px;
-  grid-template-columns: repeat(auto-fit, minmax(42px, 1fr));
-  align-items: end;
-  gap: 10px;
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--surface-subtle) 72%, transparent);
-  padding: 14px;
-}
-
-.dashboard-trend-column {
-  display: grid;
+  position: relative;
+  width: 100%;
   min-width: 0;
-  height: 142px;
-  grid-template-rows: 1fr auto auto;
-  align-items: end;
-  gap: 6px;
-  text-align: center;
+  min-height: 190px;
+  overflow: hidden;
 }
 
-.dashboard-trend-column > span {
+.dashboard-trend-chart svg {
   display: block;
   width: 100%;
-  height: var(--trend-height);
-  min-height: 8px;
-  border-radius: 999px 999px 5px 5px;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--trend-color) 82%, white),
-    var(--trend-color)
-  );
+  height: 100%;
+  min-height: 190px;
+  overflow: visible;
 }
 
-.dashboard-trend-column strong {
-  color: var(--foreground);
-  font-size: 0.72rem;
-  line-height: 1;
+.dashboard-trend-gridline {
+  stroke: color-mix(in srgb, var(--border) 72%, transparent);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
 }
 
-.dashboard-trend-column small {
-  overflow: hidden;
-  color: var(--muted-foreground);
-  font-size: 0.62rem;
-  font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.dashboard-trend-area {
+  fill: color-mix(in srgb, var(--brand-primary, var(--primary)) 14%, transparent);
+}
+
+.dashboard-trend-line {
+  fill: none;
+  stroke: var(--brand-primary, var(--primary));
+  stroke-dasharray: var(--trend-path-length, 0);
+  stroke-dashoffset: 0;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+  stroke-width: 2.5;
+  animation: dashboard-trend-trace 700ms 360ms cubic-bezier(.16, 1, .3, 1) both;
+}
+
+.dashboard-trend-reveal {
+  transform-box: fill-box;
+  transform-origin: left;
+  animation: dashboard-trend-area-reveal 700ms 360ms cubic-bezier(.16, 1, .3, 1) both;
+}
+
+.dashboard-trend-point circle {
+  fill: var(--surface);
+  stroke: var(--brand-primary, var(--primary));
+  stroke-width: 2.25;
+}
+
+.dashboard-trend-point {
+  animation: dashboard-trend-point-resolve 220ms 920ms ease-out both;
+}
+
+.dashboard-trend-label {
+  fill: var(--muted-foreground);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 650;
 }
 
 .dashboard-record-list {
   display: grid;
+  min-height: 0;
+  align-content: stretch;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 10px;
 }
 
 .dashboard-record-list-item {
   display: grid;
   min-width: 0;
-  gap: 4px;
+  align-content: center;
+  gap: 5px;
   border-top: 1px solid var(--border);
-  padding: 11px 13px;
+  padding: clamp(12px, 1vw, 16px);
 }
 
 .dashboard-record-list-item:first-child {
@@ -1206,8 +1231,8 @@ input.input[type="datetime-local"] {
 .dashboard-record-list-item span {
   overflow: hidden;
   color: var(--foreground);
-  font-size: 0.82rem;
-  font-weight: 750;
+  font-size: clamp(0.92rem, 1vw, 1.06rem);
+  font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1215,7 +1240,7 @@ input.input[type="datetime-local"] {
 .dashboard-record-list-item small {
   overflow: hidden;
   color: var(--muted-foreground);
-  font-size: 0.68rem;
+  font-size: clamp(0.76rem, 0.82vw, 0.86rem);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1223,13 +1248,14 @@ input.input[type="datetime-local"] {
 .dashboard-donut-chart svg {
   display: block;
   width: 100%;
-  max-width: 160px;
+  max-width: 220px;
+  justify-self: center;
 }
 
 .dashboard-donut-track,
 .dashboard-donut-segment {
   fill: none;
-  stroke-width: 4.8;
+  stroke-width: 5.4;
 }
 
 .dashboard-donut-track {
@@ -1243,20 +1269,21 @@ input.input[type="datetime-local"] {
 
 .dashboard-legend {
   display: grid;
-  gap: 9px;
+  align-content: center;
+  gap: clamp(10px, 1.1vw, 15px);
 }
 
 .dashboard-legend div {
   display: grid;
-  grid-template-columns: 10px minmax(0, 1fr) auto;
+  grid-template-columns: 11px minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
 }
 
 .dashboard-legend i {
-  height: 10px;
-  width: 10px;
-  border-radius: 999px;
+  height: 11px;
+  width: 11px;
+  border-radius: 3px;
   background: var(--dot-color);
 }
 
@@ -1268,11 +1295,101 @@ input.input[type="datetime-local"] {
 
 .dashboard-surface {
   display: grid;
-  gap: 14px;
+  width: 100%;
+  min-width: 0;
+  gap: 16px;
+  container-name: reports-dashboard;
+  container-type: inline-size;
 }
 
 .dashboard-actions {
   justify-content: flex-end;
+}
+
+@keyframes dashboard-widget-resolve {
+  from {
+    clip-path: inset(0 0 78% 0 round 12px);
+    filter: blur(1px);
+    opacity: .64;
+    transform: translateY(7px);
+  }
+  to {
+    clip-path: inset(0 0 0 0 round 12px);
+    filter: blur(0);
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes dashboard-trend-trace {
+  from { stroke-dashoffset: var(--trend-path-length, 0); }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes dashboard-trend-area-reveal {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes dashboard-trend-point-resolve {
+  from { opacity: 0; transform: scale(.75); transform-origin: center; }
+  to { opacity: 1; transform: scale(1); transform-origin: center; }
+}
+
+@container reports-dashboard (max-width: 860px) {
+  .dashboard-grid {
+    grid-template-columns: 1fr;
+    grid-auto-rows: auto !important;
+  }
+
+  .dashboard-card {
+    grid-column: 1 / -1 !important;
+    grid-row: auto !important;
+    min-height: 168px;
+  }
+
+  .dashboard-card[data-widget-type="bar"],
+  .dashboard-card[data-widget-type="donut"],
+  .dashboard-card[data-widget-type="list"],
+  .dashboard-card[data-widget-type="trend"] {
+    min-height: 320px;
+  }
+
+  .dashboard-card[data-widget-type="trend"] {
+    min-height: 360px;
+  }
+}
+
+@container reports-dashboard (max-width: 520px) {
+  .dashboard-actions {
+    justify-content: stretch;
+  }
+
+  .dashboard-actions .button {
+    flex: 1 1 auto;
+  }
+
+  .dashboard-donut-chart {
+    grid-template-columns: minmax(124px, 42%) minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .dashboard-donut-chart svg {
+    max-width: 160px;
+  }
+
+  .dashboard-bar-row {
+    grid-template-columns: minmax(76px, .8fr) minmax(92px, 1.7fr) auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-card,
+  .dashboard-trend-line,
+  .dashboard-trend-reveal,
+  .dashboard-trend-point {
+    animation: none !important;
+  }
 }
 
 .dashboard-grid.is-editing {
@@ -1282,18 +1399,27 @@ input.input[type="datetime-local"] {
     linear-gradient(var(--surface-hover) 1px, transparent 1px),
     linear-gradient(90deg, var(--surface-hover) 1px, transparent 1px);
   background-size:
-    calc(100% / 12) var(--dashboard-row-height, 74px),
-    calc(100% / 12) var(--dashboard-row-height, 74px);
+    calc(100% / 12) var(--dashboard-row-height, 82px),
+    calc(100% / 12) var(--dashboard-row-height, 82px);
   padding: 8px;
 }
 
 .dashboard-card.is-editing {
+  overflow: hidden;
   border-color: color-mix(
     in srgb,
     var(--brand-primary, var(--primary)) 32%,
     var(--border)
   );
   user-select: none;
+}
+
+.dashboard-layout-status {
+  justify-self: end;
+  margin: -6px 0 0;
+  padding: 7px 10px;
+  font-size: 0.72rem;
+  font-weight: 650;
 }
 
 .dashboard-card-move,

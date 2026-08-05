@@ -1,6 +1,12 @@
 "use client";
 
-import { useActionState, useMemo, useState, useTransition } from "react";
+import {
+  useActionState,
+  useEffect,
+  useMemo,
+  useState,
+  useTransition,
+} from "react";
 import {
   Code2,
   Mail,
@@ -67,8 +73,20 @@ function AvatarPreview({
   );
 }
 
-function previewUploadedImage(file: File | undefined, fallback: string) {
-  return file ? URL.createObjectURL(file) : fallback;
+function useImagePreview(file: File | undefined, fallback: string) {
+  const [preview, setPreview] = useState("");
+
+  useEffect(() => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") setPreview(reader.result);
+    };
+    reader.readAsDataURL(file);
+    return () => reader.abort();
+  }, [file]);
+
+  return file ? preview : fallback;
 }
 
 function isLocalUpload(value: string | null) {
@@ -89,13 +107,9 @@ export function ProfileSettingsForm({
     initialState,
   );
   const [name, setName] = useState(initialName);
-  const [storedImage, setStoredImage] = useState(
-    isLocalUpload(initialImage) ? initialImage ?? "" : "",
-  );
-  const [image, setImage] = useState(
-    initialImage && !isLocalUpload(initialImage) ? initialImage : "",
-  );
+  const [storedImage, setStoredImage] = useState(initialImage ?? "");
   const [imageFile, setImageFile] = useState<File>();
+  const imagePreview = useImagePreview(imageFile, storedImage);
 
   return (
     <form action={action} className="card settings-card" encType="multipart/form-data">
@@ -111,17 +125,16 @@ export function ProfileSettingsForm({
       <FormMessage state={state} />
       <div className="profile-editor">
         <AvatarPreview
-          image={previewUploadedImage(imageFile, image || storedImage)}
+          image={imagePreview}
           name={name}
         />
-        {storedImage || image || imageFile ? (
+        {storedImage || imageFile ? (
           <DeleteUploadButton
             action={removeProfileImageAction}
             confirmMessage="Delete your current profile image?"
             label="Remove image"
             onDeleted={() => {
               setStoredImage("");
-              setImage("");
               setImageFile(undefined);
             }}
           />
@@ -140,32 +153,20 @@ export function ProfileSettingsForm({
             />
           </div>
           <div className="field">
-            <label htmlFor="profile-image-file">Upload avatar</label>
-            <input
-              accept="image/*"
-              className="input"
-              id="profile-image-file"
-              name="imageFile"
-              onChange={(event) => setImageFile(event.target.files?.[0])}
-              type="file"
-            />
+            <label htmlFor="profile-image-file">Profile image</label>
+            <label className="settings-file-upload" htmlFor="profile-image-file">
+              <span>{imageFile?.name ?? "Choose image file"}</span>
+              <input
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                id="profile-image-file"
+                name="imageFile"
+                onChange={(event) => setImageFile(event.target.files?.[0])}
+                type="file"
+              />
+            </label>
             <span className="field-help">
-              JPG, PNG, WEBP, GIF, or SVG. Maximum 2 MB.
-            </span>
-          </div>
-          <div className="field">
-            <label htmlFor="profile-image">Avatar image URL</label>
-            <input
-              className="input"
-              id="profile-image"
-              name="image"
-              onChange={(event) => setImage(event.target.value)}
-              placeholder="https://example.com/avatar.png or /api/uploads/file.png"
-              type="text"
-              value={image}
-            />
-            <span className="field-help">
-              Use a public HTTPS image URL. Leave blank to use your initials.
+              JPG, PNG, WEBP, or GIF. Maximum 2 MB. The image is stored securely
+              in this application&apos;s database.
             </span>
           </div>
           <div className="field">
@@ -225,6 +226,14 @@ export function ApplicationSettingsForm({
       !isLocalUpload(settings.loginBackgroundUrl)
       ? settings.loginBackgroundUrl
       : "",
+  );
+  const logoPreview = useImagePreview(
+    logoFile,
+    logoUrl || storedLogo,
+  );
+  const backgroundPreview = useImagePreview(
+    backgroundFile,
+    backgroundUrl || storedBackground,
   );
 
   return (
@@ -286,7 +295,7 @@ export function ApplicationSettingsForm({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 alt=""
-                src={previewUploadedImage(logoFile, logoUrl || storedLogo)}
+                src={logoPreview}
               />
             </div>
             <DeleteUploadButton
@@ -340,10 +349,7 @@ export function ApplicationSettingsForm({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 alt=""
-                src={previewUploadedImage(
-                  backgroundFile,
-                  backgroundUrl || storedBackground,
-                )}
+                src={backgroundPreview}
               />
             </div>
             <DeleteUploadButton

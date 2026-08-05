@@ -7,6 +7,7 @@ import type {
 import {
   buildDashboardResults,
   dashboardRequiredFields,
+  resolveBoundedDashboardLayouts,
   resolveDashboardLayouts,
   validatePortalDashboardWidgets,
 } from "@/lib/portal-dashboard";
@@ -207,5 +208,64 @@ describe("portal dashboards", () => {
       { x: 3, y: 0, w: 3, h: 2 },
       { x: 6, y: 0, w: 6, h: 4 },
     ]);
+  });
+
+  it("keeps interactive layouts inside a bounded canvas without overlap", () => {
+    const layouts = resolveBoundedDashboardLayouts(
+      [
+        {
+          id: "metric",
+          type: "number",
+          layout: { x: 0, y: 0, w: 4, h: 2 },
+        },
+        {
+          id: "activity",
+          type: "trend",
+          layout: { x: 0, y: 0, w: 8, h: 4 },
+        },
+        {
+          id: "list",
+          type: "list",
+          layout: { x: 8, y: 2, w: 4, h: 4 },
+        },
+      ],
+      8,
+      "activity",
+    );
+
+    expect(layouts).not.toBeNull();
+    expect(layouts?.activity).toEqual({ x: 0, y: 0, w: 8, h: 4 });
+    expect(
+      Object.values(layouts ?? {}).every(
+        (layout) => layout.y >= 0 && layout.y + layout.h <= 8,
+      ),
+    ).toBe(true);
+    expect(layouts?.metric).not.toEqual({ x: 0, y: 0, w: 4, h: 2 });
+  });
+
+  it("rejects an edit when widgets cannot fit inside the canvas", () => {
+    expect(
+      resolveBoundedDashboardLayouts(
+        [
+          {
+            id: "one",
+            type: "trend",
+            layout: { x: 0, y: 0, w: 12, h: 4 },
+          },
+          {
+            id: "two",
+            type: "trend",
+            layout: { x: 0, y: 0, w: 12, h: 4 },
+          },
+          {
+            id: "three",
+            type: "trend",
+            layout: { x: 0, y: 0, w: 12, h: 4 },
+          },
+        ],
+        8,
+        "three",
+      ),
+    ).toBeNull();
   });
 });

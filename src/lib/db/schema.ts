@@ -37,6 +37,23 @@ export const user = pgTable(
   (table) => [uniqueIndex("user_email_unique").on(table.email)],
 );
 
+export const profileImages = pgTable(
+  "profile_image",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    contentType: text("content_type").notNull(),
+    dataBase64: text("data_base64").notNull(),
+    byteSize: integer("byte_size").notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex("profile_image_user_unique").on(table.userId),
+  ],
+);
+
 export const session = pgTable(
   "session",
   {
@@ -358,6 +375,31 @@ export const portalAccess = pgTable(
       table.portalViewId,
     ),
     index("portal_access_view_idx").on(table.portalViewId),
+  ],
+);
+
+export const portalDashboardLayouts = pgTable(
+  "portal_dashboard_layout",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    portalViewId: uuid("portal_view_id")
+      .notNull()
+      .references(() => portalViews.id, { onDelete: "cascade" }),
+    layouts: jsonb("layouts")
+      .$type<Record<string, PortalDashboardWidgetLayout>>()
+      .default({})
+      .notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex("portal_dashboard_layout_user_view_unique").on(
+      table.userId,
+      table.portalViewId,
+    ),
+    index("portal_dashboard_layout_user_idx").on(table.userId),
   ],
 );
 

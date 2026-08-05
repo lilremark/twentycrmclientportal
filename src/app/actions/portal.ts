@@ -11,13 +11,16 @@ import { requirePortalViewContext, requireSession } from "@/lib/access";
 import { writeAuditEvent } from "@/lib/audit";
 import { db } from "@/lib/db";
 import {
+  portalDashboardLayouts,
   portalSavedViews,
   portalViews,
+  type PortalDashboardWidgetLayout,
   type TwentyFieldMetadata,
 } from "@/lib/db/schema";
 import { extractPortalFiles } from "@/lib/file-values";
 import { noteBelongsToRecord } from "@/lib/portal-notes";
 import { getLatestMetadata, getObjectMetadata } from "@/lib/portal";
+import { normalizeDashboardLayout } from "@/lib/portal-dashboard";
 import { enforceWriteRateLimit } from "@/lib/rate-limit";
 import {
   deleteTwentyRecord,
@@ -187,6 +190,72 @@ export async function loadMorePortalRecordsAction(
 const savedViewSchema = z.object({
   name: z.string().trim().min(1).max(80),
 });
+
+const dashboardLayoutSchema = z.record(
+  z.string().min(1).max(120),
+  z.object({
+    x: z.number().int().min(0).max(11),
+    y: z.number().int().min(0).max(24),
+    w: z.number().int().min(2).max(12),
+    h: z.number().int().min(2).max(8),
+  }),
+);
+
+export async function savePortalDashboardLayoutAction(
+  slug: string,
+  requestedLayouts: Record<string, PortalDashboardWidgetLayout>,
+) {
+  const context = await requirePortalViewContext(slug);
+  const parsed = dashboardLayoutSchema.parse(requestedLayouts);
+  const widgetsById = new Map(
+    context.view.dashboardWidgets.map((widget, index) => [
+      widget.id,
+      { widget, index },
+    ]),
+  );
+  const layouts = Object.fromEntries(
+    Object.entries(parsed)
+      .filter(([id]) => widgetsById.has(id))
+      .map(([id, layout]) => {
+        const entry = widgetsById.get(id)!;
+        return [
+          id,
+          normalizeDashboardLayout(layout, entry.widget.type, entry.index),
+        ];
+      }),
+  );
+
+  await db
+    .insert(portalDashboardLayouts)
+    .values({
+      userId: context.session.user.id,
+      portalViewId: context.view.id,
+      layouts,
+      updatedAt: new Date(),
+    })
+    .onConflictDoUpdate({
+      target: [
+        portalDashboardLayouts.userId,
+        portalDashboardLayouts.portalViewId,
+      ],
+      set: {
+        layouts,
+        updatedAt: new Date(),
+      },
+    });
+}
+
+export async function resetPortalDashboardLayoutAction(slug: string) {
+  const context = await requirePortalViewContext(slug);
+  await db
+    .delete(portalDashboardLayouts)
+    .where(
+      and(
+        eq(portalDashboardLayouts.userId, context.session.user.id),
+        eq(portalDashboardLayouts.portalViewId, context.view.id),
+      ),
+    );
+}
 
 export async function savePortalFilterViewAction(
   slug: string,

@@ -1,11 +1,16 @@
 import { notFound } from "next/navigation";
 
 import { DashboardReportSurface } from "@/components/dashboard-report-surface";
+import {
+  resetPortalDashboardLayoutAction,
+  savePortalDashboardLayoutAction,
+} from "@/app/actions/portal";
 import { requirePortalViewContext } from "@/lib/access";
 import {
   buildDashboardResults,
   dashboardRequiredFields,
 } from "@/lib/portal-dashboard";
+import { getPortalDashboardLayouts } from "@/lib/portal-dashboard-layouts";
 import { listDashboardRecords } from "@/lib/portal-dashboard-records";
 import { getLatestMetadata, getObjectMetadata } from "@/lib/portal";
 import { buildPortalScopeFilter, buildScopedFilter } from "@/lib/twenty/filters";
@@ -77,6 +82,12 @@ export default async function PortalReportsPage({
     records,
     fields: object.fields,
   });
+  const savedLayouts = await getPortalDashboardLayouts(
+    context.session.user.id,
+    view.id,
+  );
+  const saveLayout = savePortalDashboardLayoutAction.bind(null, viewSlug);
+  const resetLayout = resetPortalDashboardLayoutAction.bind(null, viewSlug);
 
   return (
     <div className="page-stack">
@@ -85,8 +96,10 @@ export default async function PortalReportsPage({
         <DashboardReportSurface
           editable
           exportable
+          initialLayouts={savedLayouts}
           items={results}
-          storageKey={`portal-dashboard-layout:${view.id}`}
+          onResetLayout={resetLayout}
+          onSaveLayout={saveLayout}
           title={`${view.label} reports`}
         />
       ) : null}

@@ -23,6 +23,10 @@ import {
   formatSmtpError,
   validateSmtpEncryptionMode,
 } from "@/lib/smtp";
+import {
+  deleteDatabaseProfileImage,
+  saveDatabaseProfileImage,
+} from "@/lib/profile-images";
 import { testTwentyConnection } from "@/lib/twenty/client";
 import { clearTwentyReadCache } from "@/lib/twenty/cache";
 import { normalizeTwentyBaseUrl } from "@/lib/twenty/url";
@@ -49,7 +53,6 @@ const imageReferenceSchema = z
 
 const profileSchema = z.object({
   name: z.string().trim().min(2).max(80),
-  image: imageReferenceSchema,
 });
 
 const applicationSettingsSchema = z.object({
@@ -148,7 +151,6 @@ export async function updateProfileAction(
   const current = await requireSession();
   const parsed = profileSchema.safeParse({
     name: formData.get("name"),
-    image: formData.get("image"),
   });
 
   if (!parsed.success) {
@@ -159,11 +161,10 @@ export async function updateProfileAction(
   }
 
   const previousImage = current.user.image;
-  let image =
-    parsed.data.image ??
-    (isLocalUploadReference(previousImage) ? previousImage : null);
+  let image = previousImage;
   try {
-    const uploadedImage = await saveUploadedImage(
+    const uploadedImage = await saveDatabaseProfileImage(
+      current.user.id,
       formData.get("imageFile") as File | null,
     );
     if (uploadedImage) image = uploadedImage;
@@ -296,6 +297,7 @@ export async function removeProfileImageAction() {
     .set({ image: null, updatedAt: new Date() })
     .where(eq(user.id, current.user.id));
   await deleteUploadedFile(current.user.image);
+  await deleteDatabaseProfileImage(current.user.id);
   revalidatePath("/admin", "layout");
   revalidatePath("/portal", "layout");
 }

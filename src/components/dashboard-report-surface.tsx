@@ -1,7 +1,15 @@
 "use client";
 
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
-import { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import {
@@ -29,11 +37,12 @@ import type {
 } from "@/lib/portal-dashboard";
 import {
   normalizeDashboardLayout,
+  resolveBoundedDashboardLayouts,
   resolveDashboardLayouts,
 } from "@/lib/portal-dashboard";
 
 const GRID_COLUMNS = 12;
-const ROW_HEIGHT = 74;
+const ROW_HEIGHT = 82;
 const CHART_COLORS = [
   "#4662d5",
   "#20a776",
@@ -46,15 +55,39 @@ const CHART_COLORS = [
 ];
 
 type LayoutMap = Record<string, PortalDashboardWidgetLayout>;
+const EMPTY_LAYOUTS: LayoutMap = {};
 
-function clampLayout(layout: PortalDashboardWidgetLayout) {
+function clampLayout(
+  layout: PortalDashboardWidgetLayout,
+  minimumHeight = 2,
+  maxRows = 12,
+) {
   const w = Math.min(Math.max(layout.w, 2), GRID_COLUMNS);
-  const h = Math.min(Math.max(layout.h, 2), 8);
+  const h = Math.min(Math.max(layout.h, minimumHeight), 8, maxRows);
   return {
     x: Math.min(Math.max(layout.x, 0), GRID_COLUMNS - w),
-    y: Math.max(layout.y, 0),
+    y: Math.min(Math.max(layout.y, 0), maxRows - h),
     w,
     h,
+  };
+}
+
+function gridPointerMetrics(grid: HTMLDivElement, rowHeight: number) {
+  const rect = grid.getBoundingClientRect();
+  const computed = window.getComputedStyle(grid);
+  const renderedScale = grid.offsetWidth ? rect.width / grid.offsetWidth : 1;
+  const columnGap = (Number.parseFloat(computed.columnGap) || 0) * renderedScale;
+  const rowGap = (Number.parseFloat(computed.rowGap) || 0) * renderedScale;
+  const horizontalPadding =
+    ((Number.parseFloat(computed.paddingLeft) || 0) +
+      (Number.parseFloat(computed.paddingRight) || 0)) *
+    renderedScale;
+  const contentWidth = rect.width - horizontalPadding;
+  const cellWidth =
+    (contentWidth - columnGap * (GRID_COLUMNS - 1)) / GRID_COLUMNS;
+  return {
+    columnStride: cellWidth + columnGap,
+    rowStride: rowHeight * renderedScale + rowGap,
   };
 }
 
@@ -139,24 +172,137 @@ function DonutChart({ points }: { points: DashboardChartPoint[] }) {
 }
 
 function TrendChart({ points }: { points: DashboardChartPoint[] }) {
-  const max = Math.max(...points.map((point) => point.value), 1);
+  const chartId = useId().replaceAll(":", "");
+  const frameRef = useRef<HTMLDivElement | null>(null);
+  const pathRef = useRef<SVGPathElement | null>(null);
+  const [chartWidth, setChartWidth] = useState(720);
+  const chartHeight = 248;
+  const topInset = 22;
+  const bottomInset = 38;
+  const sideInset = 12;
+  const values = points.map((point) => point.value);
+  const minimumValue = Math.min(...values, 0);
+  const maximumValue = Math.max(...values, 1);
+  const valueRange = Math.max(maximumValue - minimumValue, 1);
+  const baseline = chartHeight - bottomInset;
+  const plotHeight = baseline - topInset;
+  const plotWidth = Math.max(chartWidth - sideInset * 2, 1);
+  const coordinates = points.map((point, index) => {
+    const x =
+      points.length === 1
+        ? chartWidth / 2
+        : sideInset + (index / (points.length - 1)) * plotWidth;
+    const y =
+      topInset + ((maximumValue - point.value) / valueRange) * plotHeight;
+    return { ...point, x, y };
+  });
+  const linePath = coordinates
+    .map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`)
+    .join(" ");
+  const areaPath = coordinates.length
+    ? `${linePath} L ${coordinates.at(-1)?.x ?? sideInset} ${baseline} L ${
+        coordinates[0].x
+      } ${baseline} Z`
+    : "";
+  const mobileLabelIndexes = new Set([
+    0,
+    Math.round((coordinates.length - 1) / 3),
+    Math.round(((coordinates.length - 1) * 2) / 3),
+    coordinates.length - 1,
+  ]);
+
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!frame) return;
+
+    const updateWidth = () => {
+      setChartWidth(Math.max(Math.round(frame.getBoundingClientRect().width), 320));
+    };
+    updateWidth();
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, []);
+
+  useLayoutEffect(() => {
+    const path = pathRef.current;
+    if (!path) return;
+    const length = path.getTotalLength();
+    path.style.setProperty("--trend-path-length", `${length}`);
+  }, [linePath]);
 
   return (
-    <div className="dashboard-trend-chart">
-      {points.map((point, index) => (
-        <div className="dashboard-trend-column" key={`${point.label}-${index}`}>
-          <span
-            style={
-              {
-                "--trend-height": `${Math.max((point.value / max) * 100, 8)}%`,
-                "--trend-color": CHART_COLORS[index % CHART_COLORS.length],
-              } as CSSProperties
-            }
-          />
-          <strong>{point.value.toLocaleString()}</strong>
-          <small title={point.label}>{point.label}</small>
-        </div>
-      ))}
+    <div className="dashboard-trend-chart" ref={frameRef}>
+      <svg
+        aria-hidden="true"
+        preserveAspectRatio="none"
+        role="img"
+        viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+      >
+        <defs>
+          <clipPath id={`${chartId}-area-reveal`}>
+            <rect className="dashboard-trend-reveal" height={chartHeight} width={chartWidth} />
+          </clipPath>
+        </defs>
+        {[0, 0.25, 0.5, 0.75, 1].map((position) => {
+          const y = topInset + position * plotHeight;
+          return (
+            <line
+              className="dashboard-trend-gridline"
+              key={position}
+              x1={sideInset}
+              x2={chartWidth - sideInset}
+              y1={y}
+              y2={y}
+            />
+          );
+        })}
+        <path
+          className="dashboard-trend-area"
+          clipPath={`url(#${chartId}-area-reveal)`}
+          d={areaPath}
+        />
+        <path
+          className="dashboard-trend-line"
+          d={linePath}
+          ref={pathRef}
+          vectorEffect="non-scaling-stroke"
+        />
+        {coordinates.map((point, index) => (
+          <g className="dashboard-trend-point" key={`${point.label}-${index}`}>
+            <circle cx={point.x} cy={point.y} r="4.5" vectorEffect="non-scaling-stroke" />
+            <title>
+              {point.label}: {point.value.toLocaleString()}
+            </title>
+          </g>
+        ))}
+        {coordinates.map((point, index) =>
+          chartWidth >= 420 || mobileLabelIndexes.has(index) ? (
+            <text
+              className="dashboard-trend-label"
+              key={`label-${point.label}-${index}`}
+              textAnchor={
+                index === 0 ? "start" : index === coordinates.length - 1 ? "end" : "middle"
+              }
+              x={point.x}
+              y={chartHeight - 10}
+            >
+              {point.label}
+            </text>
+          ) : null,
+        )}
+      </svg>
+      <table className="sr-only">
+        <caption>Project activity over time</caption>
+        <tbody>
+          {points.map((point, index) => (
+            <tr key={`${point.label}-${index}`}>
+              <th scope="row">{point.label}</th>
+              <td>{point.value.toLocaleString()}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -181,6 +327,7 @@ function DashboardCard({
   onResizeStart,
   contentEditing = false,
   onLabelChange,
+  animationIndex = 0,
 }: {
   item: DashboardResult;
   editing: boolean;
@@ -188,10 +335,12 @@ function DashboardCard({
   onResizeStart?: (event: ReactPointerEvent, id: string) => void;
   contentEditing?: boolean;
   onLabelChange?: (id: string, label: string) => void;
+  animationIndex?: number;
 }) {
   const style = {
     gridColumn: `${item.layout.x + 1} / span ${item.layout.w}`,
     gridRow: `${item.layout.y + 1} / span ${item.layout.h}`,
+    "--dashboard-enter-index": animationIndex,
   } as CSSProperties;
 
   return (
@@ -199,6 +348,7 @@ function DashboardCard({
       className={`card dashboard-card ${
         item.type === "number" ? "metric-card" : "chart-card"
       } ${editing ? "is-editing" : ""}`}
+      data-widget-type={item.type}
       style={style}
     >
       {editing ? (
@@ -309,11 +459,31 @@ function PrintPreview({
   const [labelOverrides, setLabelOverrides] = useState<Record<string, string>>({});
   const [pdfZoom, setPdfZoom] = useState(100);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const pdfRowLimit = useMemo(
+    () =>
+      Math.min(
+        12,
+        Math.max(
+          8,
+          ...items.map((item) => item.layout.y + item.layout.h),
+        ),
+      ),
+    [items],
+  );
+  const packedPdfLayouts =
+    resolveBoundedDashboardLayouts(
+      items.map((item) => ({
+        id: item.id,
+        type: item.type,
+        layout: pdfLayouts[item.id] ?? item.layout,
+      })),
+      pdfRowLimit,
+    ) ?? initialLayouts;
   const previewItems = items.map((item, index) => ({
     ...item,
     label: labelOverrides[item.id] ?? item.label,
     layout: normalizeDashboardLayout(
-      pdfLayouts[item.id] ?? item.layout,
+      packedPdfLayouts[item.id] ?? item.layout,
       item.type,
       index,
     ),
@@ -331,25 +501,41 @@ function PrintPreview({
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     const grid = gridRef.current;
-    const start = pdfLayouts[id] ?? initialLayouts[id];
+    const start = packedPdfLayouts[id] ?? initialLayouts[id];
     if (!grid || !start) return;
-    const rect = grid.getBoundingClientRect();
-    const cellWidth = rect.width / GRID_COLUMNS;
-    const rowHeight = printRowHeight;
+    const { columnStride, rowStride } = gridPointerMetrics(
+      grid,
+      printRowHeight,
+    );
+    const item = items.find((candidate) => candidate.id === id);
+    const minimumHeight = item?.type === "number" ? 2 : 4;
+    const interactionBase = packedPdfLayouts;
     const startX = event.clientX;
     const startY = event.clientY;
 
     const move = (pointerEvent: PointerEvent) => {
-      const dx = Math.round((pointerEvent.clientX - startX) / cellWidth);
-      const dy = Math.round((pointerEvent.clientY - startY) / rowHeight);
-      setPdfLayouts((current) => ({
-        ...current,
+      const dx = Math.round((pointerEvent.clientX - startX) / columnStride);
+      const dy = Math.round((pointerEvent.clientY - startY) / rowStride);
+      const requestedLayouts = {
+        ...interactionBase,
         [id]: clampLayout(
           mode === "move"
             ? { ...start, x: start.x + dx, y: start.y + dy }
             : { ...start, w: start.w + dx, h: start.h + dy },
+          minimumHeight,
+          pdfRowLimit,
         ),
-      }));
+      };
+      const packed = resolveBoundedDashboardLayouts(
+        items.map((candidate) => ({
+          id: candidate.id,
+          type: candidate.type,
+          layout: requestedLayouts[candidate.id] ?? candidate.layout,
+        })),
+        pdfRowLimit,
+        id,
+      );
+      if (packed) setPdfLayouts(packed);
     };
     const stop = () => {
       window.removeEventListener("pointermove", move);
@@ -464,8 +650,9 @@ function PrintPreview({
                 } as CSSProperties
               }
             >
-              {previewItems.map((item) => (
+              {previewItems.map((item, index) => (
                 <DashboardCard
+                  animationIndex={index}
                   contentEditing={customizing}
                   editing={editing}
                   item={item}
@@ -494,19 +681,26 @@ export function DashboardReportSurface({
   title,
   editable = false,
   exportable = false,
-  storageKey,
+  initialLayouts,
   onLayoutChange,
+  onSaveLayout,
+  onResetLayout,
 }: {
   items: DashboardResult[];
   title: string;
   editable?: boolean;
   exportable?: boolean;
-  storageKey?: string;
+  initialLayouts?: LayoutMap;
   onLayoutChange?: (layouts: LayoutMap) => void;
+  onSaveLayout?: (layouts: LayoutMap) => Promise<void>;
+  onResetLayout?: () => Promise<void>;
 }) {
   const gridRef = useRef<HTMLDivElement | null>(null);
   const [editing, setEditing] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [saving, startSaving] = useTransition();
+  const [layoutMessage, setLayoutMessage] = useState("");
+  const persistedInitialLayouts = initialLayouts ?? EMPTY_LAYOUTS;
   const defaultLayouts = useMemo(
     () => {
       const resolved = resolveDashboardLayouts(items);
@@ -516,46 +710,43 @@ export function DashboardReportSurface({
     },
     [items],
   );
-  const [draftLayouts, setDraftLayouts] = useState<LayoutMap>({});
-  const savedLayoutSnapshot = useSyncExternalStore(
-    () => () => undefined,
+  const rowLimit = useMemo(
     () =>
-      storageKey && typeof window !== "undefined"
-        ? window.localStorage.getItem(storageKey) ?? ""
-        : "",
-    () => "",
+      Math.min(
+        12,
+        Math.max(
+          8,
+          ...Object.values(defaultLayouts).map(
+            (layout) => layout.y + layout.h,
+          ),
+        ),
+      ),
+    [defaultLayouts],
   );
-  const savedLayouts = useMemo(() => {
-    if (storageKey) {
-      try {
-        return JSON.parse(savedLayoutSnapshot || "{}") as LayoutMap;
-      } catch {
-        return {};
-      }
-    }
-    return {};
-  }, [savedLayoutSnapshot, storageKey]);
-  const layouts = useMemo(
+  const [savedLayouts, setSavedLayouts] =
+    useState<LayoutMap>(persistedInitialLayouts);
+  const [draftLayouts, setDraftLayouts] = useState<LayoutMap>({});
+
+  const requestedLayouts = useMemo(
     () => ({ ...defaultLayouts, ...savedLayouts, ...draftLayouts }),
     [defaultLayouts, draftLayouts, savedLayouts],
   );
-
-  const collisionSafeLayouts = resolveDashboardLayouts(
-    items.map((item) => ({
-      type: item.type,
-      layout: layouts[item.id] ?? item.layout,
-    })),
+  const resolvedLayoutMap = useMemo(
+    () =>
+      resolveBoundedDashboardLayouts(
+        items.map((item) => ({
+          id: item.id,
+          type: item.type,
+          layout: requestedLayouts[item.id] ?? item.layout,
+        })),
+        rowLimit,
+      ) ?? defaultLayouts,
+    [defaultLayouts, items, requestedLayouts, rowLimit],
   );
-  const resolvedItems = items.map((item, index) => ({
+  const resolvedItems = items.map((item) => ({
     ...item,
-    layout: collisionSafeLayouts[index],
+    layout: resolvedLayoutMap[item.id] ?? item.layout,
   }));
-
-  const commitLayouts = (updater: (current: LayoutMap) => LayoutMap) => {
-    const next = updater(layouts);
-    setDraftLayouts(next);
-    onLayoutChange?.(next);
-  };
 
   const startInteraction = (
     event: ReactPointerEvent,
@@ -565,24 +756,40 @@ export function DashboardReportSurface({
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     const grid = gridRef.current;
-    const start = layouts[id] ?? defaultLayouts[id];
-    if (!grid || !start) return;
-    const rect = grid.getBoundingClientRect();
-    const cellWidth = rect.width / GRID_COLUMNS;
+    const start = resolvedLayoutMap[id] ?? defaultLayouts[id];
+    const item = items.find((candidate) => candidate.id === id);
+    if (!grid || !start || !item) return;
+    const { columnStride, rowStride } = gridPointerMetrics(grid, ROW_HEIGHT);
+    const minimumHeight = item.type === "number" ? 2 : 4;
+    const interactionBase = resolvedLayoutMap;
     const startX = event.clientX;
     const startY = event.clientY;
 
     const move = (pointerEvent: PointerEvent) => {
-      const dx = Math.round((pointerEvent.clientX - startX) / cellWidth);
-      const dy = Math.round((pointerEvent.clientY - startY) / ROW_HEIGHT);
-      commitLayouts((current) => ({
-        ...current,
+      const dx = Math.round((pointerEvent.clientX - startX) / columnStride);
+      const dy = Math.round((pointerEvent.clientY - startY) / rowStride);
+      const requested = {
+        ...interactionBase,
         [id]: clampLayout(
           mode === "move"
             ? { ...start, x: start.x + dx, y: start.y + dy }
             : { ...start, w: start.w + dx, h: start.h + dy },
+          minimumHeight,
+          rowLimit,
         ),
-      }));
+      };
+      const packed = resolveBoundedDashboardLayouts(
+        items.map((candidate) => ({
+          id: candidate.id,
+          type: candidate.type,
+          layout: requested[candidate.id] ?? candidate.layout,
+        })),
+        rowLimit,
+        id,
+      );
+      if (!packed) return;
+      setDraftLayouts(packed);
+      onLayoutChange?.(packed);
     };
     const stop = () => {
       window.removeEventListener("pointermove", move);
@@ -594,17 +801,45 @@ export function DashboardReportSurface({
   };
 
   const savePersonalLayout = () => {
-    if (storageKey) {
-      window.localStorage.setItem(storageKey, JSON.stringify(layouts));
-    }
-    setEditing(false);
+    const next = resolvedLayoutMap;
+    setLayoutMessage("");
+    startSaving(async () => {
+      try {
+        await onSaveLayout?.(next);
+        setSavedLayouts(next);
+        setDraftLayouts({});
+        setEditing(false);
+        setLayoutMessage("Layout saved.");
+      } catch {
+        setLayoutMessage("The layout could not be saved. Try again.");
+      }
+    });
   };
   const resetLayout = () => {
-    if (storageKey) {
-      window.localStorage.removeItem(storageKey);
+    setLayoutMessage("");
+    startSaving(async () => {
+      try {
+        await onResetLayout?.();
+        setSavedLayouts({});
+        setDraftLayouts({});
+        setEditing(false);
+        onLayoutChange?.(defaultLayouts);
+        setLayoutMessage("Layout reset.");
+      } catch {
+        setLayoutMessage("The layout could not be reset. Try again.");
+      }
+    });
+  };
+  const hasPersistentLayout = Boolean(onSaveLayout);
+  const toggleEditing = () => {
+    if (editing && hasPersistentLayout) {
+      setDraftLayouts({});
+      setLayoutMessage("");
+      setEditing(false);
+      return;
     }
-    setDraftLayouts({});
-    onLayoutChange?.(defaultLayouts);
+    setLayoutMessage("");
+    setEditing((current) => !current);
   };
 
   return (
@@ -615,19 +850,38 @@ export function DashboardReportSurface({
             <>
               <button
                 className="button secondary"
-                onClick={() => setEditing((current) => !current)}
+                disabled={saving}
+                onClick={toggleEditing}
                 type="button"
               >
-                <SlidersHorizontal size={16} />
-                {editing ? "Done editing" : "Edit layout"}
+                {editing && hasPersistentLayout ? (
+                  <X size={16} />
+                ) : (
+                  <SlidersHorizontal size={16} />
+                )}
+                {editing
+                  ? hasPersistentLayout
+                    ? "Cancel"
+                    : "Done editing"
+                  : "Edit layout"}
               </button>
-              {editing && storageKey ? (
-                <button className="button secondary" onClick={savePersonalLayout} type="button">
+              {editing && hasPersistentLayout ? (
+                <button
+                  className="button"
+                  disabled={saving}
+                  onClick={savePersonalLayout}
+                  type="button"
+                >
                   <Save size={16} />
-                  Save layout
+                  {saving ? "Saving..." : "Save layout"}
                 </button>
               ) : null}
-              <button className="button secondary" onClick={resetLayout} type="button">
+              <button
+                className="button secondary"
+                disabled={saving}
+                onClick={resetLayout}
+                type="button"
+              >
                 <RotateCcw size={16} />
                 Reset
               </button>
@@ -641,6 +895,16 @@ export function DashboardReportSurface({
           ) : null}
         </div>
       ) : null}
+      {layoutMessage ? (
+        <p
+          aria-live="polite"
+          className={`dashboard-layout-status ${
+            layoutMessage.includes("could not") ? "error" : "success"
+          }`}
+        >
+          {layoutMessage}
+        </p>
+      ) : null}
 
       <section
         aria-label={`${title} dashboard`}
@@ -648,8 +912,9 @@ export function DashboardReportSurface({
         ref={gridRef}
         style={{ "--dashboard-row-height": `${ROW_HEIGHT}px` } as CSSProperties}
       >
-        {resolvedItems.map((item) => (
+        {resolvedItems.map((item, index) => (
           <DashboardCard
+            animationIndex={index}
             editing={editing}
             item={item}
             key={item.id}

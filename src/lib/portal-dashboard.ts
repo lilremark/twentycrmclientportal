@@ -117,6 +117,78 @@ function layoutsOverlap(
   );
 }
 
+export function resolveBoundedDashboardLayouts(
+  widgets: Array<{
+    id: string;
+    type: PortalDashboardWidget["type"];
+    layout: PortalDashboardWidgetLayout;
+  }>,
+  maxRows: number,
+  priorityId?: string,
+) {
+  const rowLimit = Math.max(2, Math.round(maxRows));
+  const ordered =
+    priorityId && widgets.some((widget) => widget.id === priorityId)
+      ? [
+          ...widgets.filter((widget) => widget.id === priorityId),
+          ...widgets.filter((widget) => widget.id !== priorityId),
+        ]
+      : widgets;
+  const placed: Array<{
+    id: string;
+    layout: PortalDashboardWidgetLayout;
+  }> = [];
+
+  for (const [index, widget] of ordered.entries()) {
+    const normalized = normalizeDashboardLayout(
+      widget.layout,
+      widget.type,
+      index,
+    );
+    const h = Math.min(normalized.h, rowLimit);
+    const requested = {
+      ...normalized,
+      h,
+      y: Math.min(normalized.y, rowLimit - h),
+    };
+    const overlapsPlaced = (layout: PortalDashboardWidgetLayout) =>
+      placed.some((item) => layoutsOverlap(item.layout, layout));
+
+    if (!overlapsPlaced(requested)) {
+      placed.push({ id: widget.id, layout: requested });
+      continue;
+    }
+
+    const candidates: PortalDashboardWidgetLayout[] = [];
+    for (let y = 0; y <= rowLimit - requested.h; y += 1) {
+      for (let x = 0; x <= GRID_COLUMNS - requested.w; x += 1) {
+        const candidate = { ...requested, x, y };
+        if (!overlapsPlaced(candidate)) candidates.push(candidate);
+      }
+    }
+    candidates.sort((left, right) => {
+      const leftDistance =
+        Math.abs(left.y - requested.y) * GRID_COLUMNS +
+        Math.abs(left.x - requested.x);
+      const rightDistance =
+        Math.abs(right.y - requested.y) * GRID_COLUMNS +
+        Math.abs(right.x - requested.x);
+      return (
+        leftDistance - rightDistance ||
+        left.y - right.y ||
+        left.x - right.x
+      );
+    });
+    const candidate = candidates[0];
+    if (!candidate) return null;
+    placed.push({ id: widget.id, layout: candidate });
+  }
+
+  return Object.fromEntries(
+    placed.map((item) => [item.id, item.layout]),
+  ) as Record<string, PortalDashboardWidgetLayout>;
+}
+
 export function resolveDashboardLayouts(
   widgets: Array<Pick<PortalDashboardWidget, "type" | "layout">>,
 ) {
