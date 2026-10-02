@@ -47,6 +47,7 @@ describe("RecordPanelDetailsForm", () => {
         canEdit
         editableFields={[{ name: "status", label: "Status" }]}
         fields={fields}
+        fileSource={{ viewSlug: "projects", recordId: "record-1" }}
         formatSelectValues
         metadataFields={metadataFields}
         values={{ name: "Acme", status: "OPEN" }}
@@ -68,6 +69,7 @@ describe("RecordPanelDetailsForm", () => {
         canEdit={false}
         editableFields={[{ name: "status", label: "Status" }]}
         fields={fields}
+        fileSource={{ viewSlug: "projects", recordId: "record-1" }}
         formatSelectValues
         metadataFields={metadataFields}
         values={{ name: "Acme", status: "OPEN" }}

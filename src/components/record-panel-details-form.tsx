@@ -2,6 +2,7 @@ import type {
   PortalFieldConfig,
   TwentyFieldMetadata,
 } from "@/lib/db/schema";
+import type { PortalFileSource } from "@/lib/file-values";
 import { isWritablePortalField } from "@/lib/twenty/validation";
 import { PortalRecordValue } from "@/components/portal-record-value";
 import { AppSelect } from "@/components/ui/app-select";
@@ -114,6 +115,7 @@ export function RecordPanelDetailsForm({
   canEdit,
   editableFields,
   fields,
+  fileSource,
   formatSelectValues,
   metadataFields,
   values,
@@ -122,6 +124,7 @@ export function RecordPanelDetailsForm({
   canEdit: boolean;
   editableFields: PortalFieldConfig[];
   fields: PortalFieldConfig[];
+  fileSource: PortalFileSource;
   formatSelectValues: boolean;
   metadataFields: TwentyFieldMetadata[];
   values: Record<string, unknown>;
@@ -169,6 +172,7 @@ export function RecordPanelDetailsForm({
                   />
                 ) : (
                   <PortalRecordValue
+                    fileSource={fileSource}
                     formatSelectValues={formatSelectValues}
                     pdfPreview
                     selectOptions={field?.options}

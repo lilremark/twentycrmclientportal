@@ -4,6 +4,12 @@ All notable changes to Twenty CRM Client Portal are documented here.
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Security
+
+- Fixed an authorization bypass in the Twenty file proxy (`/api/twenty/files`) that let any signed-in portal user fetch arbitrary Twenty API paths with the server's integration key, exposing CRM data outside their portal view grants, record scope, and field configuration. The proxy now only serves Twenty file paths, and only when the file belongs to a record the user can see through the requested portal view. Thanks to Kortali Abd for the report.
+
 ## [2.1.1] - 2026-07-07
 
 ### Highlights

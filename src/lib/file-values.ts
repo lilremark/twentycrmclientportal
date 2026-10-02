@@ -1,9 +1,15 @@
 export type PortalFileValue = {
   attachmentId?: string;
   label: string;
-  href: string;
-  downloadHref: string;
+  path: string;
   isPdf: boolean;
+};
+
+// The record a file was read from. The file proxy re-loads this record with the
+// viewer's portal scope and only serves paths that appear in it.
+export type PortalFileSource = {
+  viewSlug: string;
+  recordId: string;
 };
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -50,8 +56,15 @@ function isPdfFile(record: Record<string, unknown>, label: string, path: string)
   );
 }
 
-function proxyHref(path: string, download = false) {
-  const params = new URLSearchParams();
+export function portalFileHref(
+  path: string,
+  source: PortalFileSource,
+  download = false,
+) {
+  const params = new URLSearchParams({
+    view: source.viewSlug,
+    record: source.recordId,
+  });
   if (/^https?:\/\//i.test(path)) {
     params.set("url", path);
   } else {
@@ -101,8 +114,7 @@ function extractPortalFilesWithContext(
     files.push({
       attachmentId: currentAttachmentId,
       label,
-      href: proxyHref(path),
-      downloadHref: proxyHref(path, true),
+      path,
       isPdf: Boolean(isPdfFile(record, label, path)),
     });
   }
@@ -131,6 +143,6 @@ function extractPortalFilesWithContext(
   }
 
   return [
-    ...new Map(files.map((file) => [`${file.href}:${file.label}`, file])).values(),
+    ...new Map(files.map((file) => [`${file.path}:${file.label}`, file])).values(),
   ];
 }

@@ -358,6 +358,7 @@ export default async function PortalListPage({
               columns={view.columns}
               formatSelectValues={view.formatSelectValues}
               metadataFields={object.fields}
+              viewSlug={view.slug}
               editableFields={context.role === "contributor" ? view.editFields : []}
               recordTitleField={effectiveRecordTitleField}
               records={result.edges.map(({ node }) => node as { id: string })}
@@ -404,6 +405,10 @@ export default async function PortalListPage({
                           }
                           editableFields={view.editFields}
                           fields={panelFields}
+                          fileSource={{
+                            viewSlug: view.slug,
+                            recordId: selectedRecordId,
+                          }}
                           formatSelectValues={view.formatSelectValues}
                           metadataFields={object.fields}
                           values={selectedRecord}
@@ -438,6 +443,10 @@ export default async function PortalListPage({
                       }
                       files={selectedRecord && attachmentsField ? (
                         <PortalAttachments
+                          fileSource={{
+                            viewSlug: view.slug,
+                            recordId: selectedRecordId,
+                          }}
                           canUpload={context.role === "contributor"}
                           deleteAttachmentAction={deleteRecordAttachmentAction.bind(
                             null,

@@ -268,6 +268,7 @@ export default async function PortalViewPreviewPage({
                 metadataFields={object.fields}
                 records={result.edges.map(({ node }) => node as { id: string })}
                 recordBaseHref={null}
+                viewSlug={view.slug}
               />
             </section>
           ) : null}

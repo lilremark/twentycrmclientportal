@@ -23,7 +23,7 @@ import type { PortalFieldConfig, TwentyFieldMetadata } from "@/lib/db/schema";
 import { formatPortalValue } from "@/lib/format-value";
 import { RecordSidePanel } from "@/components/record-side-panel";
 import { PortalRecordValue } from "@/components/portal-record-value";
-import { extractPortalFiles } from "@/lib/file-values";
+import { extractPortalFiles, type PortalFileSource } from "@/lib/file-values";
 import type { PortalRecordPage } from "@/app/actions/portal";
 import { AppSelect } from "@/components/ui/app-select";
 import { isWritablePortalField } from "@/lib/twenty/validation";
@@ -33,11 +33,13 @@ type RecordRow = Record<string, unknown> & { id: string };
 
 function PortalTableValue({
   value,
+  fileSource,
   type,
   selectOptions,
   formatSelectValues,
 }: {
   value: unknown;
+  fileSource: PortalFileSource;
   type?: string;
   selectOptions?: Array<{ value: string; label: string; color?: string }>;
   formatSelectValues: boolean;
@@ -46,6 +48,7 @@ function PortalTableValue({
   if (files.length) {
     return (
       <PortalRecordValue
+        fileSource={fileSource}
         formatSelectValues={formatSelectValues}
         selectOptions={selectOptions}
         type={type}
@@ -137,6 +140,7 @@ export function PortalDataTable({
   records,
   columns,
   metadataFields,
+  viewSlug,
   recordBaseHref,
   recordSelectionHref,
   recordCloseHref,
@@ -155,6 +159,7 @@ export function PortalDataTable({
   records: RecordRow[];
   columns: Array<{ name: string; label?: string }>;
   metadataFields: TwentyFieldMetadata[];
+  viewSlug: string;
   recordBaseHref?: string | null;
   recordSelectionHref?: string | null;
   recordCloseHref?: string | null;
@@ -363,6 +368,7 @@ export function PortalDataTable({
           header: column.label ?? column.name,
           cell: (info) => (
             <PortalTableValue
+              fileSource={{ viewSlug, recordId: info.row.original.id }}
               formatSelectValues={formatSelectValues}
               selectOptions={metadataByName.get(column.name)?.options}
               type={metadataByName.get(column.name)?.type}

@@ -1,11 +1,16 @@
 import { Download, Eye, FileText } from "lucide-react";
 
 import { DeleteUploadButton } from "@/components/delete-upload-button";
-import { extractPortalFiles } from "@/lib/file-values";
+import {
+  extractPortalFiles,
+  portalFileHref,
+  type PortalFileSource,
+} from "@/lib/file-values";
 import { formatPortalValue } from "@/lib/format-value";
 
 export function PortalRecordValue({
   value,
+  fileSource,
   type,
   pdfPreview = false,
   deleteAttachmentAction,
@@ -13,6 +18,7 @@ export function PortalRecordValue({
   formatSelectValues = true,
 }: {
   value: unknown;
+  fileSource: PortalFileSource;
   type?: string;
   pdfPreview?: boolean;
   deleteAttachmentAction?: (attachmentId: string) => void | Promise<void>;
@@ -24,18 +30,18 @@ export function PortalRecordValue({
     return (
       <div className="record-file-list">
         {files.map((file) => (
-          <div className="record-file-item" key={`${file.href}:${file.label}`}>
+          <div className="record-file-item" key={`${file.path}:${file.label}`}>
             <div className="record-file-heading">
               <span>
                 <FileText size={15} />
                 {file.label}
               </span>
               <div>
-                <a href={file.href} rel="noreferrer" target="_blank">
+                <a href={portalFileHref(file.path, fileSource)} rel="noreferrer" target="_blank">
                   <Eye size={14} />
                   Open
                 </a>
-                <a href={file.downloadHref}>
+                <a href={portalFileHref(file.path, fileSource, true)}>
                   <Download size={14} />
                   Download
                 </a>
@@ -55,7 +61,7 @@ export function PortalRecordValue({
                 <summary>Preview PDF</summary>
                 <iframe
                   loading="lazy"
-                  src={file.href}
+                  src={portalFileHref(file.path, fileSource)}
                   title={file.label}
                 />
               </details>
